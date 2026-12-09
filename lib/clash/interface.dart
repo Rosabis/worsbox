@@ -38,6 +38,7 @@ mixin ClashInterface {
     String? ageSecretKey,
     String? providersPath,
     bool refresh,
+    bool nodeDns,
   });
 
   Future<Result<dynamic>> mergeProfiles(String params);
@@ -124,6 +125,10 @@ mixin ClashInterface {
 
   FutureOr<bool> cancelLocalPing();
 
+  Future<String> startTraceroute(String params, Duration timeout);
+
+  FutureOr<bool> cancelTraceroute();
+
   Future<String> toolboxInvoke(ActionMethod method, {String data = ''});
 
   FutureOr<void> resetTraffic();
@@ -147,8 +152,6 @@ mixin ClashInterface {
   FutureOr<bool> closeConnections();
 
   FutureOr<bool> closeGroupConnections(String groupName);
-
-  FutureOr<List<String>> getDialerDependents(String groupName);
 
   FutureOr<bool> checkDialerUdp(String name);
 
@@ -383,10 +386,8 @@ abstract class ClashHandlerInterface with ClashInterface {
 
   @override
   Future<bool> forceGc({bool forceFreeOSMemory = false, bool purge = true}) {
-    return invoke<bool>(
-      method: ActionMethod.forceGc,
-      data: forceFreeOSMemory ? (purge ? 'true' : 'free') : 'false',
-    );
+    final data = !forceFreeOSMemory ? 'false' : (purge ? 'true' : 'free');
+    return invoke<bool>(method: ActionMethod.forceGc, data: data);
   }
 
   @override
@@ -453,6 +454,7 @@ abstract class ClashHandlerInterface with ClashInterface {
     String? ageSecretKey,
     String? providersPath,
     bool refresh = false,
+    bool nodeDns = false,
   }) {
     return invoke<Result<dynamic>>(
       method: ActionMethod.exportConfig,
@@ -463,6 +465,7 @@ abstract class ClashHandlerInterface with ClashInterface {
         'expand-providers': providersPath != null,
         'providers-path': providersPath ?? '',
         'refresh': refresh,
+        'node-dns': nodeDns,
       }),
       timeout: const Duration(seconds: 60),
       defaultValue: Result.error('exportConfig timeout'),
@@ -628,15 +631,6 @@ abstract class ClashHandlerInterface with ClashInterface {
   @override
   Future<bool> checkDialerUdp(String name) {
     return invoke<bool>(method: ActionMethod.checkDialerUdp, data: name);
-  }
-
-  @override
-  Future<List<String>> getDialerDependents(String groupName) async {
-    final res = await invoke<List<dynamic>>(
-      method: ActionMethod.getDialerDependents,
-      data: groupName,
-    );
-    return [for (final item in res) item.toString()];
   }
 
   @override
@@ -857,6 +851,20 @@ abstract class ClashHandlerInterface with ClashInterface {
   @override
   FutureOr<bool> cancelLocalPing() {
     return invoke<bool>(method: ActionMethod.cancelLocalPing);
+  }
+
+  @override
+  Future<String> startTraceroute(String params, Duration timeout) {
+    return invoke<String>(
+      method: ActionMethod.startTraceroute,
+      data: params,
+      timeout: timeout,
+    );
+  }
+
+  @override
+  FutureOr<bool> cancelTraceroute() {
+    return invoke<bool>(method: ActionMethod.cancelTraceroute);
   }
 
   @override

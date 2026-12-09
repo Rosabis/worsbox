@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/models/models.dart';
+import 'package:bett_box/pages/toolbox/common.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/widgets.dart';
@@ -135,8 +136,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   List<Widget> _buildActions(
     bool showStartSwitch,
-    ThemeMode themeMode,
+    bool isDark,
     bool watermark,
+    bool isPlain,
   ) {
     return [
       _buildIsEdit((isEdit) {
@@ -182,7 +184,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                     )
                   : const AppIcon(Icons.more_vert),
             );
-            if (!showStartSwitch) return button;
+            if (!showStartSwitch || !isPlain) return button;
             return Transform.translate(
               offset: const Offset(4, 0),
               child: button,
@@ -196,32 +198,20 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 onPressed: _handleUpdateIsEdit,
               ),
               PopupMenuItemData(
-                icon: switch (themeMode) {
-                  ThemeMode.system => Icons.auto_mode,
-                  ThemeMode.light => Icons.light_mode,
-                  ThemeMode.dark => Icons.dark_mode,
-                },
-                label: switch (themeMode) {
-                  ThemeMode.system => appLocalizations.auto,
-                  ThemeMode.light => appLocalizations.light,
-                  ThemeMode.dark => appLocalizations.dark,
-                },
+                icon: isDark ? Icons.dark_mode : Icons.light_mode,
+                label: isDark ? appLocalizations.dark : appLocalizations.light,
                 onPressed: () {
-                  final nextThemeMode = switch (themeMode) {
-                    ThemeMode.system => ThemeMode.light,
-                    ThemeMode.light => ThemeMode.dark,
-                    ThemeMode.dark => ThemeMode.system,
-                  };
+                  final nextThemeMode = isDark
+                      ? ThemeMode.light
+                      : ThemeMode.dark;
                   ref
                       .read(themeSettingProvider.notifier)
                       .updateState(
                         (state) => state.copyWith(themeMode: nextThemeMode),
                       );
-                  final label = switch (nextThemeMode) {
-                    ThemeMode.system => appLocalizations.auto,
-                    ThemeMode.light => appLocalizations.light,
-                    ThemeMode.dark => appLocalizations.dark,
-                  };
+                  final label = isDark
+                      ? appLocalizations.light
+                      : appLocalizations.dark;
                   globalState.showNotifier(
                     '${appLocalizations.themeMode}: $label',
                   );
@@ -335,13 +325,17 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         (state) => (state.dashboardTitle, state.showStartSwitch),
       ),
     );
-    final themeMode = ref.watch(
-      themeSettingProvider.select((state) => state.themeMode),
+    final isDark = ref.watch(
+      currentBrightnessProvider.select((state) => state == Brightness.dark),
     );
     final watermark = ref.watch(
       appSettingProvider.select((state) => state.dashboardWatermark),
     );
-    ref.watch(themeSettingProvider.select((state) => state.textScale));
+    final (_, isPlain) = ref.watch(
+      themeSettingProvider.select(
+        (state) => (state.textScale, state.actionStyle == ActionStyle.plain),
+      ),
+    );
 
     final spacing = 12.mAp;
     final sizes = ref.watch(
@@ -364,8 +358,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         inset: math.max(0, (page.maxWidth - dashboardMaxGridWidth) / 2),
         isMobileView: isMobileView,
         showStartSwitch: showStartSwitch,
-        themeMode: themeMode,
+        isDark: isDark,
         watermark: watermark,
+        isPlain: isPlain,
         spacing: spacing,
         children: children,
       ),
@@ -377,8 +372,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     required double inset,
     required bool isMobileView,
     required bool showStartSwitch,
-    required ThemeMode themeMode,
+    required bool isDark,
     required bool watermark,
+    required bool isPlain,
     required double spacing,
     required List<DashboardTile> children,
   }) {
@@ -403,8 +399,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         ),
       ),
       actions: [
-        ..._buildActions(showStartSwitch, themeMode, watermark),
-        if (inset > 4) SizedBox(width: inset - 4),
+        ..._buildActions(showStartSwitch, isDark, watermark, isPlain),
+        if (inset > 4) SizedBox(width: isPlain ? inset - 4 : inset),
       ],
       body: ScrollEdgeRise(
         builder: (_, rise) => Align(
@@ -457,6 +453,19 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                                 ),
                               )
                             : const SizedBox.shrink(),
+                      ),
+                      _buildIsEdit(
+                        (isEdit) => AnimatedSize(
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: isEdit
+                              ? const Padding(
+                                  padding: EdgeInsets.only(bottom: 12),
+                                  child: EditableGridTip(),
+                                )
+                              : const SizedBox(width: double.infinity),
+                        ),
                       ),
                       _buildIsEdit(
                         (isEdit) => EditableGrid<DashboardTile>(
@@ -531,6 +540,14 @@ List<GridItem> packGridItems(List<GridItem> items, int totalColumns) {
   return packed;
 }
 
+@visibleForTesting
+Widget buildAddDashboardWidgetModal({
+  required List<GridItem> items,
+  required void Function(GridItem item) onAdd,
+}) {
+  return _AddDashboardWidgetModal(items: items, onAdd: onAdd);
+}
+
 class _AddDashboardWidgetModal extends StatelessWidget {
   final List<GridItem> items;
   final void Function(GridItem item) onAdd;
@@ -584,24 +601,45 @@ class _AddedContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTv = globalState.isAndroidTV;
+    final colorScheme = context.colorScheme;
+    final preview = ExcludeFocus(child: ActivateBox(child: child));
+    final addButton = SizedBox(
+      width: 24,
+      height: 24,
+      child: IconButton.filled(
+        iconSize: 20,
+        padding: const EdgeInsets.all(2),
+        onPressed: onAdd,
+        icon: const AppIcon(Icons.add),
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        ActivateBox(child: child),
+        isTv
+            ? FocusStateBuilder(
+                builder: (context, focused) => DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: focused
+                        ? Border.all(color: colorScheme.primary, width: 2.5)
+                        : null,
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: onAdd,
+                    child: preview,
+                  ),
+                ),
+              )
+            : preview,
         Positioned(
           top: -8,
           right: -8,
           child: DeferPointer(
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: IconButton.filled(
-                iconSize: 20,
-                padding: const EdgeInsets.all(2),
-                onPressed: onAdd,
-                icon: const AppIcon(Icons.add),
-              ),
-            ),
+            child: isTv ? ExcludeFocus(child: addButton) : addButton,
           ),
         ),
       ],
@@ -775,18 +813,26 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
       ),
     );
     final isOutlined = style == StartSwitchStyle.outlined;
-    final trackColor = isOutlined
-        ? isLight
-              ? Color.lerp(
-                  colorScheme.surface,
-                  colorScheme.surfaceContainerLowest,
-                  0.5,
-                )
-              : colorScheme.surfaceContainerHigh
-        : displayStart
+    final opacity = WallpaperScope.translucencyOf(context);
+    final tint = displayStart
         ? colorScheme.primary.withValues(alpha: isLight ? 0.12 : 0.2)
         : colorScheme.onSurface.withValues(alpha: 0.06);
-    final borderSide = isOutlined
+    final isGrouped = ref.watch(
+      themeSettingProvider.select(
+        (state) => state.actionStyle != ActionStyle.plain,
+      ),
+    );
+    final trackColor = isGrouped
+        ? Colors.transparent
+        : switch (opacity) {
+            null => isOutlined ? colorScheme.cardColor : tint,
+            _ =>
+              (isOutlined
+                      ? colorScheme.cardColor
+                      : Color.alphaBlend(tint, colorScheme.cardColor))
+                  .withValues(alpha: opacity),
+          };
+    final borderSide = isOutlined && !isGrouped
         ? BorderSide(
             color: displayStart
                 ? colorScheme.primary.withValues(alpha: 0.45)
@@ -809,7 +855,7 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+      padding: EdgeInsets.symmetric(horizontal: isGrouped ? 0 : 8),
       child: AnimatedOpacity(
         opacity: isAvailable ? 1 : 0.38,
         duration: midDuration,
@@ -818,8 +864,13 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
           onPressed: canPress ? _handleStart : null,
           style: ButtonStyle(
             visualDensity: VisualDensity.standard,
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: WidgetStatePropertyAll(
+              EdgeInsetsDirectional.fromSTEB(
+                isGrouped ? 0 : 8,
+                4,
+                isGrouped ? 4 : 8,
+                4,
+              ),
             ),
             minimumSize: const WidgetStatePropertyAll(Size.zero),
             backgroundColor: WidgetStatePropertyAll(trackColor),

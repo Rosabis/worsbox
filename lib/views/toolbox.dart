@@ -1,7 +1,7 @@
 import 'package:bett_box/common/common.dart';
+import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/pages/pages.dart';
 import 'package:bett_box/providers/providers.dart';
-import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -151,6 +151,14 @@ List<_ToolItem> _buildTools() {
       open: (context) => push(context, const LocalPingPage()),
     ),
     _ToolItem(
+      id: 'traceroute',
+      icon: Icons.alt_route_rounded,
+      color: const Color(0xFF8E5BD0),
+      title: appLocalizations.traceroute,
+      description: appLocalizations.tracerouteDesc,
+      open: (context) => push(context, const TraceroutePage()),
+    ),
+    _ToolItem(
       id: 'iperf',
       icon: Icons.lan_rounded,
       color: const Color(0xFFC2571A),
@@ -188,8 +196,11 @@ List<_ToolItem> _buildTools() {
   ];
 }
 
-class ToolboxView extends ConsumerStatefulWidget {
+class ToolboxView extends ConsumerStatefulWidget implements WallpaperTarget {
   const ToolboxView({super.key});
+
+  @override
+  WallpaperPage get wallpaperPage => WallpaperPage.toolbox;
 
   @override
   ConsumerState<ToolboxView> createState() => _ToolboxViewState();
@@ -197,6 +208,12 @@ class ToolboxView extends ConsumerStatefulWidget {
 
 class _ToolboxViewState extends ConsumerState<ToolboxView> {
   bool _editing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ToolHistoryStore.instance.preload();
+  }
 
   List<_Tile> _tiles() => _resolveTiles(
     _buildTools(),
@@ -261,14 +278,7 @@ class _ToolboxViewState extends ConsumerState<ToolboxView> {
             child: _editing
                 ? Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: ToolNote(
-                      icon: Icons.touch_app_outlined,
-                      text: globalState.isAndroidTV
-                          ? appLocalizations.toolboxEditTipTv
-                          : system.isDesktop
-                          ? appLocalizations.toolboxEditTipDesktop
-                          : appLocalizations.toolboxEditTip,
-                    ),
+                    child: const EditableGridTip(),
                   )
                 : const SizedBox(width: double.infinity),
           ),

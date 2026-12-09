@@ -47,6 +47,10 @@ class App {
     return await methodChannel.invokeMethod<bool>('moveTaskToBack');
   }
 
+  Future<bool?> exitApp() async {
+    return await methodChannel.invokeMethod<bool>('exitApp');
+  }
+
   Future<void> notifyLowMemory() async {
     await methodChannel.invokeMethod<bool>('notifyLowMemory');
   }
@@ -191,6 +195,10 @@ class App {
   Future<bool> isAndroidTV() async {
     final result = await methodChannel.invokeMethod<bool>('isAndroidTV');
     return result ?? false;
+  }
+
+  Future<String?> getAndroidId() async {
+    return await methodChannel.invokeMethod<String>('getAndroidId');
   }
 }
 

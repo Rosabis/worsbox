@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'path.dart';
+import 'request.dart';
 import 'route_icon.dart';
 import 'string.dart';
 
@@ -51,7 +52,6 @@ const _routeIconBaseUrl =
     'https://cdn.jsdelivr.net/gh/appshubcc/Qure_Style_SVG@main/icon/svg/';
 const _routeIconCommonDir = 'common/';
 const _routeIconAssetDir = 'assets/route_svg/';
-final _versionPattern = RegExp(r'^//\s*@version\s+(\d+)\s*$', multiLine: true);
 final _catalogSetPattern = RegExp(r'^(geosite|geoip):(.+)$');
 Set<String> _bundledRouteIcons = const {};
 Future<void>? _bundledRouteIconsLoad;
@@ -236,6 +236,7 @@ class CustomRuleSet {
   }
 
   static bool isValidUrl(String value) {
+    if (value.trim().isFileUrl) return true;
     final uri = Uri.tryParse(value.trim());
     return uri != null &&
         (uri.scheme == 'http' || uri.scheme == 'https') &&
@@ -480,6 +481,15 @@ class ManagedScript {
     return index;
   }
 
+  static Future<String> _localRuleSetPath(CustomRuleSet custom) async {
+    final ext = custom.format == 'text' ? 'list' : custom.format;
+    final path = 'ruleset/custom/${custom.url.toMd5()}.$ext';
+    final target = File(p.join(await appPath.homeDirPath, path));
+    await target.parent.create(recursive: true);
+    await request.copyFileUrl(custom.url, target.path);
+    return './$path';
+  }
+
   static Future<({List<Map<String, Object?>> routes, List<List<String>> deps})>
   _routesAndDeps(ManagedProps props) async {
     final enabled = [
@@ -512,7 +522,10 @@ class ManagedScript {
                 {
                   'type': custom.ip ? 'geoip' : 'geosite',
                   'tag': custom.tag,
-                  'url': mirrorUrl(custom.url),
+                  if (custom.url.isFileUrl)
+                    'path': await _localRuleSetPath(custom)
+                  else
+                    'url': mirrorUrl(custom.url),
                   'format': custom.format,
                 },
           ],
@@ -533,23 +546,15 @@ class ManagedScript {
 
   static const _customVersionPrefix = 'custom:';
 
-  static String _bundledVersion = '';
   static String _bundledDigest = '';
 
-  static String get bundledVersion => _bundledVersion;
-
   static String get bundledDigest => _bundledDigest;
-
-  static String? parseVersion(String content) =>
-      _versionPattern.firstMatch(content)?.group(1);
 
   static Future<String> readBundled() =>
       rootBundle.loadString(_managedScriptAsset);
 
-  static Future<void> loadBundledVersion() async {
-    final content = await readBundled();
-    _bundledVersion = parseVersion(content) ?? '';
-    _bundledDigest = content.toMd5();
+  static Future<void> loadBundledDigest() async {
+    _bundledDigest = (await readBundled()).toMd5();
   }
 
   static bool isCustom(ManagedProps props) =>
@@ -559,7 +564,7 @@ class ManagedScript {
       isCustom(props) ? props.syncedVersion : null;
 
   static String version(ManagedProps props) =>
-      syncedVersion(props) ?? bundledVersion;
+      syncedVersion(props) ?? _bundledDigest;
 
   static Future<String> read(ManagedProps props) async {
     if (syncedVersion(props) != null) {
